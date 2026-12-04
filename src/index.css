@@ -2,53 +2,68 @@
 
 @theme {
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Cormorant Garamond", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 @layer base {
   :root {
     color-scheme: dark;
+    --bg-carbon: #09090b;
+    --surface-matte: rgba(17, 17, 21, 0.78);
+    --text-primary: #fafafa;
+    --text-muted: #a1a1aa;
+    --accent-champagne: #e2b86b;
+    --accent-champagne-bright: #f3d89b;
+    --accent-platinum: #cbd5e1;
   }
 
   html {
-    background-color: #060911;
-    color: #f1f5f9;
+    background-color: #09090b;
+    color: #fafafa;
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     scroll-padding-top: 5.5rem;
   }
 
   body {
-    background-color: #060911;
+    background-color: #09090b;
+    color: #fafafa;
     overflow-x: hidden;
     letter-spacing: 0.005em;
   }
 }
 
-.bg-engineering-grid {
+/* Subtle architectural micro-grid */
+.bg-architectural-grid {
   background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
-  background-size: 64px 64px;
+    linear-gradient(to right, rgba(255, 255, 255, 0.022) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.022) 1px, transparent 1px);
+  background-size: 80px 80px;
 }
 
-.glass-obsidian {
-  background: rgba(14, 20, 34, 0.72);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+/* Matte Carbon surface (compositor-friendly over WebGL canvas) */
+.surface-carbon {
+  background: rgba(17, 17, 21, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.075);
+  transition: border-color 0.28s cubic-bezier(0.19, 1, 0.22, 1),
+    background-color 0.28s cubic-bezier(0.19, 1, 0.22, 1);
 }
 
-.glass-obsidian-solid {
-  background: rgba(14, 20, 34, 0.86);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+.surface-carbon:hover {
+  border-color: rgba(226, 184, 107, 0.34);
+  background: rgba(22, 22, 27, 0.88);
 }
 
-.text-gold-metallic {
-  background: linear-gradient(125deg, #fef3c7 0%, #fbbf24 38%, #d97706 78%, #fde68a 100%);
+.text-champagne-gradient {
+  background: linear-gradient(125deg, #fafafa 0%, #f3d89b 42%, #e2b86b 78%, #fef3c7 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+.font-editorial {
+  font-family: var(--font-serif);
 }
 
 .text-balance {

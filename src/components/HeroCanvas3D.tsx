@@ -3,10 +3,9 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 interface HeroCanvas3DProps {
-  scrollProgressRef: React.MutableRefObject<number>;
+  globalScrollRef: React.MutableRefObject<number>;
 }
 
-// Pre-allocated math helpers outside the render loop (zero GC churn)
 const _targetEuler = new THREE.Euler();
 
 function detectSoftwareWebGL(): boolean {
@@ -34,8 +33,8 @@ function createParticleTexture(): THREE.CanvasTexture {
     const center = size / 2;
     const gradient = ctx.createRadialGradient(center, center, 0, center, center, center);
     gradient.addColorStop(0, 'rgba(255, 255, 255, 1)');
-    gradient.addColorStop(0.28, 'rgba(254, 243, 199, 0.85)');
-    gradient.addColorStop(0.6, 'rgba(217, 119, 6, 0.25)');
+    gradient.addColorStop(0.24, 'rgba(243, 216, 155, 0.85)');
+    gradient.addColorStop(0.58, 'rgba(226, 184, 107, 0.18)');
     gradient.addColorStop(1, 'rgba(0, 0, 0, 0)');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, size, size);
@@ -45,7 +44,30 @@ function createParticleTexture(): THREE.CanvasTexture {
   return texture;
 }
 
-export default function HeroCanvas3D({ scrollProgressRef }: HeroCanvas3DProps) {
+function buildEquatorialReticleGeometry(radius: number, tickCount: number): THREE.BufferGeometry {
+  const positions = new Float32Array(tickCount * 6);
+  for (let i = 0; i < tickCount; i++) {
+    const angle = (i / tickCount) * Math.PI * 2;
+    const isMajor = i % 6 === 0;
+    const innerR = radius - (isMajor ? 0.13 : 0.055);
+    const outerR = radius;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+
+    positions[i * 6] = cos * innerR;
+    positions[i * 6 + 1] = 0;
+    positions[i * 6 + 2] = sin * innerR;
+
+    positions[i * 6 + 3] = cos * outerR;
+    positions[i * 6 + 4] = 0;
+    positions[i * 6 + 5] = sin * outerR;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  return geometry;
+}
+
+export default function HeroCanvas3D({ globalScrollRef }: HeroCanvas3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
 
@@ -62,18 +84,10 @@ export default function HeroCanvas3D({ scrollProgressRef }: HeroCanvas3DProps) {
     const height = container.clientHeight || window.innerHeight;
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x060911, 0.048);
+    scene.fog = new THREE.FogExp2(0x09090b, 0.042);
 
-    const camera = new THREE.PerspectiveCamera(45, width / height, 0.1, 100);
-    // Offset the core slightly to the right on wide viewports so left-aligned editorial typography stays crisp
-    const updateCameraFraming = (w: number) => {
-      if (w >= 1024) {
-        camera.position.set(-1.35, 0.15, 7.6);
-      } else {
-        camera.position.set(0, -0.35, 8.6);
-      }
-    };
-    updateCameraFraming(width);
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 100);
+    camera.position.set(0, 0, width >= 1024 ? 8.2 : 9.4);
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -92,7 +106,7 @@ export default function HeroCanvas3D({ scrollProgressRef }: HeroCanvas3DProps) {
     renderer.toneMappingExposure = 1.15;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height);
-    renderer.setClearColor(0x060911, 0);
+    renderer.setClearColor(0x09090b, 0);
 
     const canvas = renderer.domElement;
     canvas.style.display = 'block';
@@ -100,7 +114,7 @@ export default function HeroCanvas3D({ scrollProgressRef }: HeroCanvas3DProps) {
     canvas.style.height = '100%';
     container.appendChild(canvas);
 
-    // Procedural Studio Environment Map for metallic PBR reflections
+    // Studio Reflection Map for brushed carbon & champagne titanium
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     const roomEnv = new RoomEnvironment();
     const envRT = pmremGenerator.fromScene(roomEnv, 0.04);
@@ -108,115 +122,147 @@ export default function HeroCanvas3D({ scrollProgressRef }: HeroCanvas3DProps) {
     roomEnv.dispose();
     pmremGenerator.dispose();
 
-    // Lighting Rig
-    const ambientLight = new THREE.AmbientLight(0xdbeafe, 0.45);
+    // Minimalist Studio Lighting Rig
+    const ambientLight = new THREE.AmbientLight(0xe4e4e7, 0.42);
     scene.add(ambientLight);
 
-    const hemiLight = new THREE.HemisphereLight(0x93c5fd, 0x060911, 0.4);
+    const hemiLight = new THREE.HemisphereLight(0xe2e8f0, 0x09090b, 0.38);
     scene.add(hemiLight);
 
-    const amberPointLight = new THREE.PointLight(0xfbbf24, 34, 24, 1.8);
-    amberPointLight.position.set(3.8, 2.6, 3.6);
-    scene.add(amberPointLight);
+    const champagneLight = new THREE.PointLight(0xf3d89b, 38, 26, 1.75);
+    champagneLight.position.set(4.2, 3.0, 4.4);
+    scene.add(champagneLight);
 
-    const bluePointLight = new THREE.PointLight(0x3b82f6, 26, 24, 1.8);
-    bluePointLight.position.set(-4.2, -2.4, 2.8);
-    scene.add(bluePointLight);
+    const platinumLight = new THREE.PointLight(0xcbd5e1, 22, 26, 1.75);
+    platinumLight.position.set(-4.5, -2.6, 3.2);
+    scene.add(platinumLight);
 
-    // Composite Procedural 3D Group
+    // Composite Astrolabe Assembly
     const assemblyGroup = new THREE.Group();
     scene.add(assemblyGroup);
 
-    // 1. Inner dark metallic icosahedron (metalness 0.9, roughness 0.2)
-    const innerGeo = new THREE.IcosahedronGeometry(1.48, 1);
+    // 1. Inner dark brushed carbon icosahedron (metalness 0.92, roughness 0.2)
+    const innerGeo = new THREE.IcosahedronGeometry(1.44, 1);
     const innerMat = new THREE.MeshStandardMaterial({
-      color: 0x0d1526,
-      metalness: 0.9,
+      color: 0x121216,
+      metalness: 0.92,
       roughness: 0.2,
       flatShading: true,
     });
     const innerCore = new THREE.Mesh(innerGeo, innerMat);
     assemblyGroup.add(innerCore);
 
-    // 2. Outer golden wireframe geodesic mesh (#D97706) with gentle pulsation
-    const outerGeo = new THREE.IcosahedronGeometry(1.86, 1);
+    // 2. Outer champagne titanium wireframe geodesic mesh
+    const outerGeo = new THREE.IcosahedronGeometry(1.82, 1);
     const outerMat = new THREE.MeshStandardMaterial({
-      color: 0xd97706,
-      emissive: 0xb45309,
-      emissiveIntensity: 0.35,
-      metalness: 0.75,
-      roughness: 0.3,
+      color: 0xe2b86b,
+      emissive: 0x856426,
+      emissiveIntensity: 0.28,
+      metalness: 0.85,
+      roughness: 0.24,
       wireframe: true,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.58,
     });
     const outerWireframe = new THREE.Mesh(outerGeo, outerMat);
     assemblyGroup.add(outerWireframe);
 
-    // 2b. Geodesic vertex nodes on outer mesh for precision calibration look
     const vertexNodesMat = new THREE.PointsMaterial({
-      color: 0xfbbf24,
-      size: 0.085,
+      color: 0xf3d89b,
+      size: 0.062,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.82,
       sizeAttenuation: true,
     });
     const outerNodes = new THREE.Points(outerGeo, vertexNodesMat);
     assemblyGroup.add(outerNodes);
 
-    // 3. Orbital Rings (TorusGeometry) tilted on opposite axes (#FBBF24 & #38BDF8)
-    const ringGoldGeo = new THREE.TorusGeometry(2.58, 0.018, 16, 128);
-    const ringGoldMat = new THREE.MeshStandardMaterial({
-      color: 0xfbbf24,
-      emissive: 0xd97706,
-      emissiveIntensity: 0.55,
+    // 3. Precision 48-tick Equatorial Calibration Reticle
+    const reticleGeo = buildEquatorialReticleGeometry(2.26, 48);
+    const reticleMat = new THREE.LineBasicMaterial({
+      color: 0xe2b86b,
+      transparent: true,
+      opacity: 0.24,
+    });
+    const reticle = new THREE.LineSegments(reticleGeo, reticleMat);
+    reticle.rotation.x = Math.PI / 14;
+    assemblyGroup.add(reticle);
+
+    // 4. Dual Opposite-Axis Orbital Rings + Beacons (Champagne + Platinum)
+    const ringChampagneRadius = 2.66;
+    const ringChampagneGeo = new THREE.TorusGeometry(ringChampagneRadius, 0.013, 16, 144);
+    const ringChampagneMat = new THREE.MeshStandardMaterial({
+      color: 0xf3d89b,
+      emissive: 0xb08a42,
+      emissiveIntensity: 0.45,
+      metalness: 0.9,
+      roughness: 0.18,
+      transparent: true,
+      opacity: 0.78,
+    });
+    const ringChampagneGroup = new THREE.Group();
+    ringChampagneGroup.add(new THREE.Mesh(ringChampagneGeo, ringChampagneMat));
+
+    const beaconGeo = new THREE.SphereGeometry(0.048, 16, 16);
+    const champagneBeaconMat = new THREE.MeshBasicMaterial({ color: 0xfef3c7 });
+    const champagneBeacon = new THREE.Mesh(beaconGeo, champagneBeaconMat);
+    champagneBeacon.position.set(ringChampagneRadius, 0, 0);
+    ringChampagneGroup.add(champagneBeacon);
+
+    ringChampagneGroup.rotation.set(Math.PI / 3.1, Math.PI / 6, 0);
+    assemblyGroup.add(ringChampagneGroup);
+
+    const ringPlatinumRadius = 3.16;
+    const ringPlatinumGeo = new THREE.TorusGeometry(ringPlatinumRadius, 0.011, 16, 160);
+    const ringPlatinumMat = new THREE.MeshStandardMaterial({
+      color: 0xcbd5e1,
+      emissive: 0x475569,
+      emissiveIntensity: 0.35,
       metalness: 0.85,
-      roughness: 0.2,
+      roughness: 0.22,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.52,
     });
-    const ringGold = new THREE.Mesh(ringGoldGeo, ringGoldMat);
-    ringGold.rotation.set(Math.PI / 3.1, Math.PI / 6, 0);
-    assemblyGroup.add(ringGold);
+    const ringPlatinumGroup = new THREE.Group();
+    ringPlatinumGroup.add(new THREE.Mesh(ringPlatinumGeo, ringPlatinumMat));
 
-    const ringCyanGeo = new THREE.TorusGeometry(3.08, 0.015, 16, 144);
-    const ringCyanMat = new THREE.MeshStandardMaterial({
-      color: 0x38bdf8,
-      emissive: 0x0284c7,
-      emissiveIntensity: 0.5,
-      metalness: 0.8,
-      roughness: 0.25,
-      transparent: true,
-      opacity: 0.75,
-    });
-    const ringCyan = new THREE.Mesh(ringCyanGeo, ringCyanMat);
-    ringCyan.rotation.set(-Math.PI / 3.4, -Math.PI / 5, Math.PI / 4);
-    assemblyGroup.add(ringCyan);
+    const platinumBeaconMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+    const platinumBeacon = new THREE.Mesh(beaconGeo, platinumBeaconMat);
+    platinumBeacon.position.set(-ringPlatinumRadius, 0, 0);
+    ringPlatinumGroup.add(platinumBeacon);
 
-    // 4. Field of 420 volumetric gold/white particles
+    ringPlatinumGroup.rotation.set(-Math.PI / 3.4, -Math.PI / 5, Math.PI / 4);
+    assemblyGroup.add(ringPlatinumGroup);
+
+    // 5. Field of 420 volumetric champagne & alabaster spatial particles
     const PARTICLE_COUNT = 420;
     const particleGeo = new THREE.BufferGeometry();
     const positions = new Float32Array(PARTICLE_COUNT * 3);
     const colors = new Float32Array(PARTICLE_COUNT * 3);
 
-    const goldTone = new THREE.Color(0xfbbf24);
-    const amberTone = new THREE.Color(0xd97706);
-    const whiteTone = new THREE.Color(0xf8fafc);
-    const cyanTone = new THREE.Color(0x38bdf8);
+    const champagneTone = new THREE.Color(0xf3d89b);
+    const warmGoldTone = new THREE.Color(0xe2b86b);
+    const alabasterTone = new THREE.Color(0xfafafa);
+    const platinumTone = new THREE.Color(0x94a3b8);
 
     for (let i = 0; i < PARTICLE_COUNT; i++) {
-      // Deterministic-feeling spherical distribution with depth
-      const radius = 3.2 + Math.random() * 8.5;
+      const radius = 3.4 + Math.random() * 9.5;
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(2 * Math.random() - 1);
 
       positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
-      positions[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta) * 0.78;
-      positions[i * 3 + 2] = radius * Math.cos(phi) - 1.2;
+      positions[i * 3 + 1] = radius * Math.sin(phi) * Math.sin(theta) * 0.82;
+      positions[i * 3 + 2] = radius * Math.cos(phi) - 1.5;
 
       const roll = Math.random();
       const chosen =
-        roll < 0.45 ? goldTone : roll < 0.72 ? whiteTone : roll < 0.9 ? amberTone : cyanTone;
+        roll < 0.38
+          ? champagneTone
+          : roll < 0.7
+            ? alabasterTone
+            : roll < 0.88
+              ? warmGoldTone
+              : platinumTone;
 
       colors[i * 3] = chosen.r;
       colors[i * 3 + 1] = chosen.g;
@@ -228,11 +274,11 @@ export default function HeroCanvas3D({ scrollProgressRef }: HeroCanvas3DProps) {
 
     const particleTex = createParticleTexture();
     const particleMat = new THREE.PointsMaterial({
-      size: 0.14,
+      size: 0.11,
       map: particleTex,
       vertexColors: true,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.78,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       sizeAttenuation: true,
@@ -240,12 +286,10 @@ export default function HeroCanvas3D({ scrollProgressRef }: HeroCanvas3DProps) {
     const particleCloud = new THREE.Points(particleGeo, particleMat);
     scene.add(particleCloud);
 
-    // Pre-compile shaders on GPU devices
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
     }
 
-    // Mouse pointer target (normalized -1..1)
     const mouseTarget = { x: 0, y: 0 };
     const mouseSmoothed = { x: 0, y: 0 };
 
@@ -261,7 +305,6 @@ export default function HeroCanvas3D({ scrollProgressRef }: HeroCanvas3DProps) {
       const h = container.clientHeight || window.innerHeight;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      updateCameraFraming(w);
       renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
       renderer.setSize(w, h);
     };
@@ -305,92 +348,105 @@ export default function HeroCanvas3D({ scrollProgressRef }: HeroCanvas3DProps) {
       frameId = window.setTimeout(poll, 5);
     }
 
-    const baseCameraZDesktop = 7.6;
-    const baseCameraZMobile = 8.6;
-
     function animate() {
       if (isDisposed) return;
 
       const delta = Math.min(clock.getDelta(), 0.1);
       const elapsed = clock.getElapsedTime();
-      const scrollProgress = scrollProgressRef.current;
+      const p = THREE.MathUtils.clamp(globalScrollRef.current, 0, 1);
 
-      // Smooth exponential damping for mouse interactivity
       mouseSmoothed.x = THREE.MathUtils.damp(mouseSmoothed.x, mouseTarget.x, 4.2, delta);
       mouseSmoothed.y = THREE.MathUtils.damp(mouseSmoothed.y, mouseTarget.y, 4.2, delta);
 
       const motionScale = prefersReducedMotion ? 0 : 1;
+      const w = container ? container.clientWidth : window.innerWidth;
+      const isDesktop = w >= 1024;
 
-      // Geodesic core dual rotation + subtle pulsation
-      innerCore.rotation.y += delta * 0.14 * motionScale;
-      innerCore.rotation.x += delta * 0.08 * motionScale;
+      // Multi-stage scroll transitions:
+      // Stage 1 (Hero: 0 -> 0.18): Right-aligned crisp hero astrolabe
+      // Stage 2 (Mid-scroll: 0.18 -> 0.80): Geodesic expansion + orbital dolly behind reading sections
+      // Stage 3 (Footer: 0.80 -> 1.0): Harmonic re-convergence for closing CTA
+      const heroBlend = 1 - THREE.MathUtils.smoothstep(p, 0.02, 0.2);
+      const midWave = Math.sin(THREE.MathUtils.clamp((p - 0.08) / 0.82, 0, 1) * Math.PI);
+      const closingBlend = THREE.MathUtils.smoothstep(p, 0.78, 0.98);
 
-      outerWireframe.rotation.y -= delta * 0.11 * motionScale;
-      outerWireframe.rotation.z += delta * 0.07 * motionScale;
+      // Sculpture X position smoothly traverses from right (+1.85) -> ambient center (-0.65) -> right-center (+0.85)
+      const targetGroupX = isDesktop
+        ? heroBlend * 1.85 + (1 - heroBlend) * (closingBlend * 0.9 - midWave * 0.7)
+        : 0;
+      const targetGroupY = isDesktop ? (1 - heroBlend) * (0.2 - midWave * 0.35) : 0.35 * heroBlend;
+      const targetGroupZ = -midWave * 2.4;
+
+      assemblyGroup.position.x = THREE.MathUtils.damp(assemblyGroup.position.x, targetGroupX, 4.5, delta);
+      assemblyGroup.position.y = THREE.MathUtils.damp(assemblyGroup.position.y, targetGroupY, 4.5, delta);
+      assemblyGroup.position.z = THREE.MathUtils.damp(assemblyGroup.position.z, targetGroupZ, 4.5, delta);
+
+      // Geodesic expansion during mid-scroll exploration + subtle breathing
+      const pulse = 1 + Math.sin(elapsed * 1.15) * 0.024 * motionScale;
+      const explodeScale = pulse + midWave * 0.36;
+      outerWireframe.scale.setScalar(explodeScale);
+      outerNodes.scale.setScalar(explodeScale);
+
+      // Core & orbital rotation
+      innerCore.rotation.y += delta * 0.11 * motionScale;
+      innerCore.rotation.x += delta * 0.06 * motionScale;
+
+      outerWireframe.rotation.y -= delta * 0.08 * motionScale;
+      outerWireframe.rotation.z += delta * 0.05 * motionScale;
       outerNodes.rotation.copy(outerWireframe.rotation);
 
-      const pulse = 1 + Math.sin(elapsed * 1.35) * 0.032 * motionScale;
-      outerWireframe.scale.setScalar(pulse);
-      outerNodes.scale.setScalar(pulse);
+      reticle.rotation.y += delta * 0.045 * motionScale;
+      reticle.rotation.z = midWave * 0.35;
 
-      // Orbital rings opposite rotation
-      ringGold.rotation.z += delta * 0.24 * motionScale;
-      ringGold.rotation.x = Math.PI / 3.1 + Math.sin(elapsed * 0.4) * 0.08 * motionScale;
+      // Dual rings tilt gracefully with scroll stage
+      ringChampagneGroup.rotation.z += delta * 0.2 * motionScale;
+      ringChampagneGroup.rotation.x =
+        Math.PI / 3.1 + Math.sin(elapsed * 0.35) * 0.06 * motionScale + midWave * 0.45;
 
-      ringCyan.rotation.z -= delta * 0.19 * motionScale;
-      ringCyan.rotation.y = -Math.PI / 5 + Math.cos(elapsed * 0.35) * 0.08 * motionScale;
+      ringPlatinumGroup.rotation.z -= delta * 0.16 * motionScale;
+      ringPlatinumGroup.rotation.y =
+        -Math.PI / 5 + Math.cos(elapsed * 0.3) * 0.06 * motionScale - midWave * 0.4;
 
-      // Particle field gentle drift
-      particleCloud.rotation.y = elapsed * 0.028 * motionScale + mouseSmoothed.x * 0.12;
-      particleCloud.rotation.x = mouseSmoothed.y * 0.08;
+      // Particle field depth parallax on scroll
+      particleCloud.rotation.y = elapsed * 0.02 * motionScale + mouseSmoothed.x * 0.09 + p * 0.8;
+      particleCloud.rotation.x = mouseSmoothed.y * 0.06;
+      particleCloud.position.z = THREE.MathUtils.damp(particleCloud.position.z, p * 2.8, 4, delta);
 
-      // Assembly group mouse reaction + scroll tilt
+      // Smooth pointer orientation + scroll roll
       _targetEuler.set(
-        mouseSmoothed.y * 0.22 + scrollProgress * 0.35,
-        mouseSmoothed.x * 0.32 + scrollProgress * 0.45,
-        0
+        mouseSmoothed.y * 0.18 + p * 0.9,
+        mouseSmoothed.x * 0.26 + p * 1.4,
+        p * 0.25
       );
       assemblyGroup.rotation.x = THREE.MathUtils.damp(
         assemblyGroup.rotation.x,
         _targetEuler.x,
-        4.5,
+        4.0,
         delta
       );
       assemblyGroup.rotation.y = THREE.MathUtils.damp(
         assemblyGroup.rotation.y,
         _targetEuler.y,
-        4.5,
+        4.0,
         delta
       );
 
-      // Scroll-linked zoom & camera parallax
-      const w = container ? container.clientWidth : window.innerWidth;
-      const baseZ = w >= 1024 ? baseCameraZDesktop : baseCameraZMobile;
-      const targetCamZ = baseZ - scrollProgress * 2.2;
-      const baseCamX = w >= 1024 ? -1.35 : 0;
+      // Camera smooth orbital dolly
+      const baseCamZ = isDesktop ? 8.2 : 9.4;
+      const targetCamZ = baseCamZ - heroBlend * 0.3 + midWave * 1.4;
+      camera.position.z = THREE.MathUtils.damp(camera.position.z, targetCamZ, 4.5, delta);
+      camera.position.x = THREE.MathUtils.damp(camera.position.x, mouseSmoothed.x * 0.32, 4, delta);
+      camera.position.y = THREE.MathUtils.damp(camera.position.y, mouseSmoothed.y * 0.22, 4, delta);
+      camera.lookAt(0, 0, 0);
 
-      camera.position.z = THREE.MathUtils.damp(camera.position.z, targetCamZ, 5, delta);
-      camera.position.x = THREE.MathUtils.damp(
-        camera.position.x,
-        baseCamX + mouseSmoothed.x * 0.32,
-        4,
-        delta
-      );
-      camera.position.y = THREE.MathUtils.damp(
-        camera.position.y,
-        (w >= 1024 ? 0.15 : -0.35) + mouseSmoothed.y * 0.22,
-        4,
-        delta
-      );
-      camera.lookAt(w >= 1024 ? -0.45 : 0, 0, 0);
-
-      // Smoothly attenuate opacity as hero scrolls out
-      const fade = Math.max(0.08, 1 - scrollProgress * 0.85);
-      outerMat.opacity = 0.72 * fade;
-      vertexNodesMat.opacity = 0.85 * fade;
-      ringGoldMat.opacity = 0.85 * fade;
-      ringCyanMat.opacity = 0.75 * fade;
-      particleMat.opacity = 0.88 * fade;
+      // Attenuate scene opacity cleanly during dense reading sections, bloom gently in Hero & Closing CTA
+      const ambientOpacity = Math.max(0.24, heroBlend * 1.0 + (1 - heroBlend) * (0.24 + closingBlend * 0.38));
+      outerMat.opacity = 0.58 * ambientOpacity;
+      vertexNodesMat.opacity = 0.82 * ambientOpacity;
+      reticleMat.opacity = 0.24 * ambientOpacity;
+      ringChampagneMat.opacity = 0.78 * ambientOpacity;
+      ringPlatinumMat.opacity = 0.52 * ambientOpacity;
+      particleMat.opacity = 0.78 * Math.max(0.35, ambientOpacity);
 
       renderer.render(scene, camera);
 
@@ -420,16 +476,20 @@ export default function HeroCanvas3D({ scrollProgressRef }: HeroCanvas3DProps) {
       canvas.removeEventListener('webglcontextlost', handleContextLost);
       canvas.removeEventListener('webglcontextrestored', handleContextRestored);
 
-      // Complete Three.js resource disposal
       innerGeo.dispose();
       innerMat.dispose();
       outerGeo.dispose();
       outerMat.dispose();
       vertexNodesMat.dispose();
-      ringGoldGeo.dispose();
-      ringGoldMat.dispose();
-      ringCyanGeo.dispose();
-      ringCyanMat.dispose();
+      reticleGeo.dispose();
+      reticleMat.dispose();
+      ringChampagneGeo.dispose();
+      ringChampagneMat.dispose();
+      ringPlatinumGeo.dispose();
+      ringPlatinumMat.dispose();
+      beaconGeo.dispose();
+      champagneBeaconMat.dispose();
+      platinumBeaconMat.dispose();
       particleGeo.dispose();
       particleMat.dispose();
       particleTex.dispose();
@@ -441,20 +501,20 @@ export default function HeroCanvas3D({ scrollProgressRef }: HeroCanvas3DProps) {
         container.removeChild(canvas);
       }
     };
-  }, [scrollProgressRef]);
+  }, [globalScrollRef]);
 
   return (
     <div
       ref={mountRef}
       aria-hidden="true"
-      className="absolute inset-0 h-full w-full pointer-events-none"
+      className="pointer-events-none fixed inset-0 z-0 h-full w-full"
     >
       {contextLost && (
         <div
           className="h-full w-full"
           style={{
             background:
-              'radial-gradient(circle at 68% 42%, rgba(217, 119, 6, 0.16), rgba(56, 189, 248, 0.08) 38%, rgba(6, 9, 17, 1) 75%)',
+              'radial-gradient(circle at 72% 40%, rgba(226, 184, 107, 0.1), rgba(148, 163, 184, 0.05) 42%, rgba(9, 9, 11, 1) 76%)',
           }}
         />
       )}

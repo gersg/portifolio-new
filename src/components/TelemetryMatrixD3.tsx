@@ -1,13 +1,13 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as d3 from 'd3';
-import { motion } from 'motion/react';
-import { Activity, ShieldCheck } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { RADAR_AXES, RADAR_SCENARIOS } from '../data/portfolioData';
 
 const SVG_SIZE = 460;
 const CENTER = SVG_SIZE / 2;
 const MAX_RADIUS = 152;
 const LEVELS = [20, 40, 60, 80, 100];
+const LUXURY_EASE = [0.19, 1, 0.22, 1] as const;
 
 export default function TelemetryMatrixD3() {
   const [activeScenarioId, setActiveScenarioId] = useState<string>(RADAR_SCENARIOS[0].id);
@@ -19,16 +19,54 @@ export default function TelemetryMatrixD3() {
     [activeScenarioId]
   );
 
+  const [displayScores, setDisplayScores] = useState<number[]>(activeScenario.scores);
+  const currentScoresRef = useRef<number[]>(activeScenario.scores);
+
+  useEffect(() => {
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const fromScores = currentScoresRef.current.slice();
+    const toScores = activeScenario.scores;
+
+    if (prefersReducedMotion) {
+      currentScoresRef.current = toScores.slice();
+      setDisplayScores(toScores.slice());
+      return;
+    }
+
+    const interpolators = toScores.map((target, i) =>
+      d3.interpolateNumber(fromScores[i] ?? target, target)
+    );
+    const duration = 380;
+    let startTime: number | null = null;
+    let rafId = 0;
+
+    const step = (timestamp: number) => {
+      if (startTime === null) startTime = timestamp;
+      const elapsed = timestamp - startTime;
+      const t = Math.min(1, elapsed / duration);
+      const eased = d3.easeCubicOut(t);
+
+      const next = interpolators.map((interp) => interp(eased));
+      currentScoresRef.current = next;
+      setDisplayScores(next);
+
+      if (t < 1) {
+        rafId = requestAnimationFrame(step);
+      }
+    };
+
+    rafId = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(rafId);
+  }, [activeScenario]);
+
   const activeAxisIndex = hoveredIndex !== null ? hoveredIndex : pinnedIndex;
   const activeAxis = RADAR_AXES[activeAxisIndex];
   const activeScore = activeScenario.scores[activeAxisIndex];
 
-  // D3 radial scale & generator
-  const rScale = useMemo(
-    () => d3.scaleLinear().domain([0, 100]).range([0, MAX_RADIUS]),
-    []
-  );
-
+  const rScale = useMemo(() => d3.scaleLinear().domain([0, 100]).range([0, MAX_RADIUS]), []);
   const angleSlice = (Math.PI * 2) / RADAR_AXES.length;
 
   const radarPath = useMemo(() => {
@@ -38,8 +76,8 @@ export default function TelemetryMatrixD3() {
       .angle((_, i) => i * angleSlice)
       .curve(d3.curveLinearClosed);
 
-    return lineRadial(activeScenario.scores) ?? '';
-  }, [activeScenario.scores, angleSlice, rScale]);
+    return lineRadial(displayScores) ?? '';
+  }, [displayScores, angleSlice, rScale]);
 
   const levelPolygons = useMemo(() => {
     const lineRadial = d3
@@ -56,16 +94,14 @@ export default function TelemetryMatrixD3() {
 
   const vertices = useMemo(() => {
     return RADAR_AXES.map((axis, idx) => {
-      const score = activeScenario.scores[idx];
-      // D3 lineRadial uses 0 rad at 12 o'clock (top) moving clockwise
+      const score = displayScores[idx] ?? activeScenario.scores[idx];
       const angle = idx * angleSlice - Math.PI / 2;
       const r = rScale(score);
       const x = CENTER + Math.cos(angle) * r;
       const y = CENTER + Math.sin(angle) * r;
 
-      const outerR = MAX_RADIUS;
-      const outerX = CENTER + Math.cos(angle) * outerR;
-      const outerY = CENTER + Math.sin(angle) * outerR;
+      const outerX = CENTER + Math.cos(angle) * MAX_RADIUS;
+      const outerY = CENTER + Math.sin(angle) * MAX_RADIUS;
 
       const labelR = MAX_RADIUS + 34;
       const labelX = CENTER + Math.cos(angle) * labelR;
@@ -78,7 +114,7 @@ export default function TelemetryMatrixD3() {
       return {
         idx,
         axis,
-        score,
+        score: activeScenario.scores[idx],
         x,
         y,
         outerX,
@@ -88,7 +124,7 @@ export default function TelemetryMatrixD3() {
         textAnchor,
       };
     });
-  }, [activeScenario.scores, angleSlice, rScale]);
+  }, [displayScores, activeScenario.scores, angleSlice, rScale]);
 
   const averageScore = useMemo(() => {
     const sum = activeScenario.scores.reduce((acc, v) => acc + v, 0);
@@ -96,34 +132,39 @@ export default function TelemetryMatrixD3() {
   }, [activeScenario.scores]);
 
   return (
-    <section id="matriz-d3" className="relative py-24 sm:py-28 border-t border-white/[0.06]">
+    <section id="matriz-d3" className="relative py-28 sm:py-36 border-t border-white/[0.06]">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        {/* Section Header + Scenario Switcher */}
+        {/* Header + Spring layoutId Scenario Switcher */}
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: '-80px' }}
-          transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
-          className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between"
+          viewport={{ once: true, amount: 0.2 }}
+          transition={{ duration: 0.55, ease: LUXURY_EASE }}
+          className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between"
         >
-          <div className="max-w-2xl">
-            <p className="font-mono text-xs font-medium tracking-[0.16em] text-sky-400">
-              02. TELEMETRIA DE COMPETÊNCIAS (D3.JS)
-            </p>
-            <h2 className="mt-3 text-balance text-3xl font-semibold tracking-tight text-slate-50 sm:text-4xl">
-              Matriz de Telemetria Interativa
+          <div className="max-w-xl">
+            <div className="flex items-center gap-3">
+              <span className="h-px w-8 bg-[#CBD5E1]/60" aria-hidden="true" />
+              <span className="font-mono text-[11px] font-medium tracking-[0.18em] text-[#CBD5E1] uppercase">
+                Telemetria de Competências · D3.js
+              </span>
+            </div>
+            <h2 className="mt-4 text-balance text-3xl font-semibold tracking-[-0.025em] text-[#FAFAFA] sm:text-4xl">
+              Matriz de Telemetria{' '}
+              <span className="font-editorial italic font-medium text-[#F3D89B] text-[1.1em]">
+                Interativa
+              </span>
             </h2>
-            <p className="mt-3 text-base text-slate-300">
-              Alterne entre os cenários estratégicos e passe o cursor sobre os vértices do radar
-              D3.js para inspecionar a pontuação e a evidência empírica de cada eixo.
+            <p className="mt-3 text-base leading-relaxed text-[#A1A1AA]">
+              Alterne o cenário e passe o cursor sobre os vértices do radar para inspecionar a
+              pontuação e a evidência empírica de cada eixo.
             </p>
           </div>
 
-          {/* Interactive Scenario Filter Buttons */}
           <div
             role="tablist"
             aria-label="Cenários da matriz de telemetria"
-            className="inline-flex flex-wrap gap-1.5 rounded-xl border border-white/[0.08] bg-[#0e1422]/90 p-1.5"
+            className="inline-flex flex-wrap gap-1 rounded-lg border border-white/[0.08] bg-[#111114]/90 p-1"
           >
             {RADAR_SCENARIOS.map((scenario) => {
               const isActive = scenario.id === activeScenario.id;
@@ -134,37 +175,41 @@ export default function TelemetryMatrixD3() {
                   aria-selected={isActive}
                   type="button"
                   onClick={() => setActiveScenarioId(scenario.id)}
-                  className={`min-h-[40px] rounded-lg px-3.5 py-2 text-xs font-medium transition-all duration-200 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 ${
-                    isActive
-                      ? 'bg-gradient-to-r from-amber-600 to-amber-500 text-slate-950 font-semibold shadow-[0_0_20px_rgba(217,119,6,0.28)]'
-                      : 'text-slate-300 hover:bg-white/[0.05] hover:text-slate-100'
+                  className={`relative min-h-[40px] rounded-md px-3.5 py-2 text-xs font-medium transition-colors duration-200 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E2B86B] ${
+                    isActive ? 'text-[#09090B] font-semibold' : 'text-[#A1A1AA] hover:text-[#FAFAFA]'
                   }`}
                 >
-                  {scenario.name}
+                  {isActive && (
+                    <motion.span
+                      layoutId="scenarioActiveTab"
+                      transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                      className="absolute inset-0 rounded-md bg-[#E2B86B]"
+                    />
+                  )}
+                  <span className="relative z-10">{scenario.name}</span>
                 </button>
               );
             })}
           </div>
         </motion.div>
 
-        {/* Main Split: D3 Polar Radar (Left) + Dynamic Evidence Panel (Right) */}
-        <div className="mt-10 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-stretch">
-          {/* Left: D3.js SVG Radar */}
+        {/* Split Instrument Stage */}
+        <div className="mt-12 grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-center">
+          {/* Left: Precision D3.js Polar Radar SVG */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: '-60px' }}
-            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-            className="glass-obsidian lg:col-span-6 flex flex-col items-center justify-center rounded-2xl p-4 sm:p-6"
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.6, ease: LUXURY_EASE }}
+            className="surface-carbon lg:col-span-6 flex flex-col items-center justify-center rounded-2xl p-5 sm:p-8"
           >
-            <div className="flex w-full items-center justify-between border-b border-white/[0.06] pb-3 mb-2">
-              <div className="flex items-center gap-2 font-mono text-[11px] text-slate-400">
-                <Activity className="h-3.5 w-3.5 text-sky-400" aria-hidden="true" />
-                <span>D3 RADAR POLAR · 6 EIXOS</span>
-              </div>
-              <div className="font-mono text-xs text-amber-300 tabular-nums">
-                ÍNDICE MÉDIO: <span className="font-semibold">{averageScore}</span>/100
-              </div>
+            <div className="flex w-full items-center justify-between border-b border-white/[0.06] pb-3.5 mb-3">
+              <span className="font-mono text-[10.5px] tracking-[0.16em] text-[#A1A1AA]">
+                RADAR POLAR · 6 EIXOS
+              </span>
+              <span className="font-mono text-xs text-[#F3D89B] tabular-nums">
+                MÉDIA <span className="font-semibold">{averageScore}</span>/100
+              </span>
             </div>
 
             <div className="w-full max-w-[460px]">
@@ -176,12 +221,12 @@ export default function TelemetryMatrixD3() {
               >
                 <defs>
                   <radialGradient id="radarFillGradient" cx="50%" cy="50%" r="55%">
-                    <stop offset="0%" stopColor="#FBBF24" stopOpacity="0.34" />
-                    <stop offset="65%" stopColor="#D97706" stopOpacity="0.18" />
-                    <stop offset="100%" stopColor="#38BDF8" stopOpacity="0.12" />
+                    <stop offset="0%" stopColor="#F3D89B" stopOpacity="0.26" />
+                    <stop offset="70%" stopColor="#E2B86B" stopOpacity="0.14" />
+                    <stop offset="100%" stopColor="#CBD5E1" stopOpacity="0.06" />
                   </radialGradient>
                   <filter id="vertexGlow" x="-40%" y="-40%" width="180%" height="180%">
-                    <feGaussianBlur stdDeviation="3.5" result="blur" />
+                    <feGaussianBlur stdDeviation="3.2" result="blur" />
                     <feMerge>
                       <feMergeNode in="blur" />
                       <feMergeNode in="SourceGraphic" />
@@ -189,21 +234,30 @@ export default function TelemetryMatrixD3() {
                   </filter>
                 </defs>
 
-                {/* Concentric Polygonal Grid Rings */}
+                <circle
+                  cx={CENTER}
+                  cy={CENTER}
+                  r={MAX_RADIUS + 10}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.05)"
+                  strokeWidth={1}
+                  strokeDasharray="2 6"
+                />
+
                 <g transform={`translate(${CENTER}, ${CENTER})`}>
                   {levelPolygons.map(({ level, path }) => (
                     <g key={level}>
                       <path
                         d={path}
                         fill="none"
-                        stroke={level === 100 ? 'rgba(255,255,255,0.16)' : 'rgba(255,255,255,0.08)'}
-                        strokeWidth={level === 100 ? 1.25 : 1}
-                        strokeDasharray={level === 100 ? undefined : '3 3'}
+                        stroke={level === 100 ? 'rgba(255,255,255,0.14)' : 'rgba(255,255,255,0.06)'}
+                        strokeWidth={level === 100 ? 1.1 : 0.9}
+                        strokeDasharray={level === 100 ? undefined : '2 4'}
                       />
                       <text
-                        x={4}
+                        x={5}
                         y={-rScale(level) + 3}
-                        className="fill-slate-500 font-mono text-[9px]"
+                        className="fill-[#71717A] font-mono text-[8.5px]"
                       >
                         {level}
                       </text>
@@ -211,7 +265,6 @@ export default function TelemetryMatrixD3() {
                   ))}
                 </g>
 
-                {/* Radial Spokes */}
                 {vertices.map((v) => {
                   const isHighlighted = activeAxisIndex === v.idx;
                   return (
@@ -221,38 +274,36 @@ export default function TelemetryMatrixD3() {
                       y1={CENTER}
                       x2={v.outerX}
                       y2={v.outerY}
-                      stroke={isHighlighted ? 'rgba(56, 189, 248, 0.7)' : 'rgba(255, 255, 255, 0.1)'}
-                      strokeWidth={isHighlighted ? 1.5 : 1}
-                      className="transition-all duration-200"
+                      stroke={isHighlighted ? 'rgba(243, 216, 155, 0.7)' : 'rgba(255, 255, 255, 0.08)'}
+                      strokeWidth={isHighlighted ? 1.4 : 0.9}
+                      className="transition-colors duration-200"
                     />
                   );
                 })}
 
-                {/* D3 lineRadial Data Polygon */}
                 <g transform={`translate(${CENTER}, ${CENTER})`}>
                   <path
                     d={radarPath}
                     fill="url(#radarFillGradient)"
-                    stroke="#FBBF24"
-                    strokeWidth={2}
+                    stroke="#E2B86B"
+                    strokeWidth={1.75}
                     strokeLinejoin="round"
-                    className="transition-all duration-300"
                   />
                 </g>
 
-                {/* Axis Vertex Labels & Interactive Nodes */}
                 {vertices.map((v) => {
                   const isSelected = activeAxisIndex === v.idx;
                   return (
                     <g key={v.axis.id}>
-                      {/* Axis Label */}
                       <text
                         x={v.labelX}
                         y={v.labelY}
                         textAnchor={v.textAnchor}
                         dominantBaseline="middle"
-                        className={`font-mono text-[10.5px] transition-colors duration-150 cursor-pointer ${
-                          isSelected ? 'fill-amber-300 font-semibold' : 'fill-slate-400 hover:fill-slate-200'
+                        className={`font-mono text-[10px] transition-colors duration-150 cursor-pointer ${
+                          isSelected
+                            ? 'fill-[#F3D89B] font-semibold'
+                            : 'fill-[#A1A1AA] hover:fill-[#FAFAFA]'
                         }`}
                         onMouseEnter={() => setHoveredIndex(v.idx)}
                         onMouseLeave={() => setHoveredIndex(null)}
@@ -261,35 +312,32 @@ export default function TelemetryMatrixD3() {
                         {v.axis.shortLabel}
                       </text>
 
-                      {/* Selected Glow Halo */}
                       {isSelected && (
                         <circle
                           cx={v.x}
                           cy={v.y}
-                          r={12}
-                          fill="rgba(56, 189, 248, 0.16)"
-                          stroke="rgba(56, 189, 248, 0.7)"
+                          r={11}
+                          fill="rgba(226, 184, 107, 0.14)"
+                          stroke="rgba(243, 216, 155, 0.65)"
                           strokeWidth={1}
                         />
                       )}
 
-                      {/* Visible Vertex Marker */}
                       <circle
                         cx={v.x}
                         cy={v.y}
-                        r={isSelected ? 6.5 : 4.5}
-                        fill={isSelected ? '#38BDF8' : '#FBBF24'}
-                        stroke="#060911"
-                        strokeWidth={2}
+                        r={isSelected ? 5.5 : 4}
+                        fill={isSelected ? '#FAFAFA' : '#E2B86B'}
+                        stroke="#09090B"
+                        strokeWidth={1.75}
                         filter={isSelected ? 'url(#vertexGlow)' : undefined}
-                        className="transition-all duration-200 pointer-events-none"
+                        className="pointer-events-none"
                       />
 
-                      {/* Larger Hit Area for Pointer & Keyboard Focus */}
                       <circle
                         cx={v.x}
                         cy={v.y}
-                        r={20}
+                        r={22}
                         fill="transparent"
                         tabIndex={0}
                         role="button"
@@ -314,98 +362,94 @@ export default function TelemetryMatrixD3() {
             </div>
           </motion.div>
 
-          {/* Right: Dynamic Telemetry & Evidence Side Panel */}
+          {/* Right: Animated Evidence Readout */}
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: '-60px' }}
-            transition={{ duration: 0.55, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-            className="glass-obsidian lg:col-span-6 flex flex-col justify-between rounded-2xl p-6 sm:p-8"
+            viewport={{ once: true, amount: 0.2 }}
+            transition={{ duration: 0.6, delay: 0.08, ease: LUXURY_EASE }}
+            className="lg:col-span-6 flex flex-col justify-between"
           >
-            <div>
-              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/[0.08] pb-5">
-                <div>
-                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-sky-400">
-                    {hoveredIndex !== null ? 'Eixo em Inspeção (Hover)' : 'Eixo Selecionado'}
-                  </span>
-                  <h3 className="mt-1.5 text-xl font-semibold text-slate-50 sm:text-2xl">
-                    {activeAxis.label}
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-400">{activeScenario.subtitle}</p>
-                </div>
+            <div className="border-b border-white/[0.08] pb-7 min-h-[172px]">
+              <AnimatePresence mode="wait">
+                <motion.div
+                  key={`${activeScenario.id}-${activeAxis.id}`}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.2, ease: LUXURY_EASE }}
+                >
+                  <div className="flex items-end justify-between gap-6">
+                    <div>
+                      <span className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-[#CBD5E1]">
+                        {hoveredIndex !== null ? 'Inspeção Ativa' : 'Eixo Selecionado'}
+                      </span>
+                      <h3 className="mt-2 text-2xl font-semibold tracking-tight text-[#FAFAFA] sm:text-3xl">
+                        {activeAxis.label}
+                      </h3>
+                      <p className="mt-1.5 text-xs text-[#71717A]">{activeScenario.subtitle}</p>
+                    </div>
 
-                <div className="rounded-xl border border-amber-500/30 bg-amber-500/[0.08] px-4 py-2.5 text-right">
-                  <div className="font-mono text-[10px] tracking-wider text-amber-300/80">
-                    SCORE CALIBRADO
+                    <div className="text-right shrink-0">
+                      <div className="font-mono text-4xl font-light tracking-tight text-[#F3D89B] tabular-nums sm:text-5xl">
+                        {activeScore}
+                        <span className="text-sm font-normal text-[#71717A]">/100</span>
+                      </div>
+                    </div>
                   </div>
-                  <div className="font-mono text-2xl font-semibold text-amber-300 tabular-nums">
-                    {activeScore}
-                    <span className="text-xs font-normal text-slate-400">/100</span>
-                  </div>
-                </div>
-              </div>
 
-              {/* Real Empirical Evidence for Hovered/Selected Axis */}
-              <div className="mt-6 rounded-xl border border-white/[0.08] bg-[#060911]/65 p-5">
-                <div className="flex items-center gap-2 font-mono text-[11px] tracking-wider text-emerald-300">
-                  <ShieldCheck className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-                  <span>EVIDÊNCIA EMPÍRICA EM PRODUÇÃO</span>
-                </div>
-                <p className="mt-3 text-sm leading-relaxed text-slate-200">
-                  {activeAxis.evidenceByScenario[activeScenario.id]}
-                </p>
-              </div>
+                  <p className="mt-6 text-sm leading-relaxed text-[#A1A1AA] sm:text-[15px]">
+                    {activeAxis.evidenceByScenario[activeScenario.id]}
+                  </p>
+                </motion.div>
+              </AnimatePresence>
             </div>
 
-            {/* Interactive Axis Breakdown List */}
-            <div className="mt-7">
-              <div className="mb-3 flex items-center justify-between font-mono text-[11px] text-slate-400">
-                <span>DISTRIBUIÇÃO DOS 6 EIXOS ({activeScenario.shortName})</span>
-                <span>CLIQUE OU PASSE O CURSOR</span>
-              </div>
-              <div className="space-y-2">
-                {RADAR_AXES.map((axis, idx) => {
-                  const score = activeScenario.scores[idx];
-                  const isCurrent = activeAxisIndex === idx;
-                  return (
-                    <button
-                      key={axis.id}
-                      type="button"
-                      onMouseEnter={() => setHoveredIndex(idx)}
-                      onMouseLeave={() => setHoveredIndex(null)}
-                      onClick={() => setPinnedIndex(idx)}
-                      className={`w-full rounded-lg border px-3.5 py-2.5 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
-                        isCurrent
-                          ? 'border-sky-400/50 bg-sky-500/[0.08]'
-                          : 'border-white/[0.06] bg-white/[0.02] hover:border-white/15'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <span
-                          className={`text-xs font-medium ${
-                            isCurrent ? 'text-sky-200' : 'text-slate-300'
-                          }`}
-                        >
-                          {axis.label}
-                        </span>
-                        <span className="font-mono text-xs font-semibold text-amber-300 tabular-nums">
-                          {score}
-                        </span>
-                      </div>
-                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
-                        <div
-                          className={`h-full rounded-full transition-all duration-300 ${
-                            isCurrent
-                              ? 'bg-gradient-to-r from-amber-500 to-sky-400'
-                              : 'bg-amber-500/70'
-                          }`}
-                          style={{ width: `${score}%` }}
-                        />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+            {/* Clean Hairline Axis Selector List */}
+            <div className="mt-6 divide-y divide-white/[0.06]">
+              {RADAR_AXES.map((axis, idx) => {
+                const score = activeScenario.scores[idx];
+                const isCurrent = activeAxisIndex === idx;
+                return (
+                  <button
+                    key={axis.id}
+                    type="button"
+                    onMouseEnter={() => setHoveredIndex(idx)}
+                    onMouseLeave={() => setHoveredIndex(null)}
+                    onClick={() => setPinnedIndex(idx)}
+                    className="group w-full py-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#E2B86B]"
+                  >
+                    <div className="flex items-center justify-between gap-4">
+                      <span
+                        className={`text-sm transition-colors ${
+                          isCurrent
+                            ? 'font-medium text-[#F3D89B]'
+                            : 'text-[#A1A1AA] group-hover:text-[#FAFAFA]'
+                        }`}
+                      >
+                        {axis.label}
+                      </span>
+                      <span
+                        className={`font-mono text-xs tabular-nums transition-colors ${
+                          isCurrent ? 'font-semibold text-[#FAFAFA]' : 'text-[#71717A]'
+                        }`}
+                      >
+                        {score}
+                      </span>
+                    </div>
+                    <div className="mt-2 h-[2px] w-full overflow-hidden bg-white/[0.06]">
+                      <div
+                        className={`h-full transition-all duration-300 ${
+                          isCurrent
+                            ? 'bg-gradient-to-r from-[#E2B86B] to-[#FAFAFA]'
+                            : 'bg-[#E2B86B]/40 group-hover:bg-[#E2B86B]/75'
+                        }`}
+                        style={{ width: `${score}%` }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </motion.div>
         </div>

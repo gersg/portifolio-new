@@ -1,0 +1,24 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    background-color: #07090E;
+    color: #F4F6F9;
+    overflow-x: hidden;
+  }
+}
+
+.editorial-card {
+  background: rgba(14, 19, 31, 0.62);
+  border: 1px solid rgba(255, 255, 255, 0.065);
+  backdrop-filter: blur(16px);
+  transition: border-color 0.35s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.35s ease;
+}
+
+.editorial-card:hover {
+  border-color: rgba(229, 169, 60, 0.38);
+  background: rgba(18, 25, 40, 0.78);
+}
